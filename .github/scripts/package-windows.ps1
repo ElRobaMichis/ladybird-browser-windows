@@ -87,7 +87,7 @@ if ($env:VCToolsRedistDir) {
     Write-Warning 'VCToolsRedistDir is not set; the MSVC runtime is not bundled'
 }
 
-# 6. Mozilla's CA bundle, next to RequestServer.exe, where the patched RequestServer looks for it.
+# 6. Mozilla's CA bundle, next to the network process (RequestServer), where the patched RequestServer looks for it.
 Copy-Item $CaBundle (Join-Path $bin 'cacert.pem')
 
 # 7. No console windows. Upstream links the browser and its helpers as console programs, so the browser
@@ -114,8 +114,13 @@ foreach ($exe in Get-ChildItem $bin -File -Filter '*.exe') {
     -Png (Join-Path $SourceDir 'UI/Icons/ladybird.png')
 
 # 8. Refuse to publish a package that cannot start.
-$required = 'Ladybird.exe', 'WebContent.exe', 'RequestServer.exe', 'platforms\qwindows.dll', 'cacert.pem'
-$missing = $required | Where-Object { -not (Test-Path (Join-Path $bin $_)) }
+#    Each entry lists the names a file has had: upstream renamed its helper processes with a ladybird- prefix
+#    (WebContent is ladybird-render, RequestServer is ladybird-net), and older releases use the old names.
+$required = 'Ladybird.exe', 'WebContent.exe|ladybird-render.exe', 'RequestServer.exe|ladybird-net.exe',
+    'platforms\qwindows.dll', 'cacert.pem'
+$missing = $required | Where-Object {
+    -not ($_ -split '\|' | Where-Object { Test-Path (Join-Path $bin $_) })
+}
 if ($missing) {
     Write-Host 'Package contents:'
     Get-ChildItem -Recurse $staging | ForEach-Object { $_.FullName.Substring($staging.Length) }
