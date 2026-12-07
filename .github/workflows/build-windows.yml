@@ -310,12 +310,34 @@ jobs:
 
       # Small Windows fixes that upstream does not have yet. Each patch explains what it changes and why.
       # A patch that no longer applies fails the build instead of being skipped.
+      # A directory in patches/ holds versions of one fix for different upstream sources (releases can lag
+      # behind master); exactly the first version that applies is used, and none applying fails the build.
       - name: Apply the patches in patches/
         run: |
+          set -euo pipefail
           shopt -s nullglob
-          for patch in patches/*.patch; do
-            echo "Applying ${patch}"
-            git -C "${LB}" apply --verbose "$(cygpath -m "${PWD}/${patch}")"
+          apply() { git -C "${LB}" apply --verbose "$(cygpath -m "${PWD}/$1")"; }
+          fits() { git -C "${LB}" apply --check "$(cygpath -m "${PWD}/$1")" 2> /dev/null; }
+          for entry in patches/*; do
+            if [[ -d "${entry}" ]]; then
+              chosen=""
+              for variant in "${entry}"/*.patch; do
+                if fits "${variant}"; then chosen="${variant}"; break; fi
+              done
+              if [[ -z "${chosen}" ]]; then
+                echo "::error::No version of ${entry} applies to this upstream source"
+                for variant in "${entry}"/*.patch; do
+                  echo "--- ${variant}"
+                  git -C "${LB}" apply --check --verbose "$(cygpath -m "${PWD}/${variant}")" || true
+                done
+                exit 1
+              fi
+              echo "Applying ${chosen}"
+              apply "${chosen}"
+            elif [[ "${entry}" == *.patch ]]; then
+              echo "Applying ${entry}"
+              apply "${entry}"
+            fi
           done
           git -C "${LB}" status --short
 

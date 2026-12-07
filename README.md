@@ -46,7 +46,9 @@ Everything happens in public, in [`.github/workflows/build-windows.yml`](.github
 1. The workflow checks [LadybirdBrowser/ladybird](https://github.com/LadybirdBrowser/ladybird) for a new release,
    or for new commits on `master`.
 2. It checks out that exact upstream commit and applies the small Windows fixes in [`patches/`](patches). Each patch
-   describes what it changes and why. There are no other changes to the source code.
+   describes what it changes and why. A fix that upstream releases and `master` need in different forms has a
+   directory with one patch per form, and the build uses the one that applies. There are no other changes to the
+   source code.
 3. It builds it with the same toolchain as Ladybird's own Windows CI: clang-cl, the MSVC libraries, vcpkg for the
    third-party libraries, and the Qt user interface.
 4. [`package-windows.ps1`](.github/scripts/package-windows.ps1) packages the browser with the libraries, Qt plugins
