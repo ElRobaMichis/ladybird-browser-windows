@@ -66,8 +66,9 @@ The package also differs from a plain build in three ways:
   [curl.se](https://curl.se/docs/caextract.html)). Ladybird trusts it in addition to the Windows certificate store,
   which often lacks root certificates that Windows only installs on first use.
 - Its programs are marked as Windows GUI applications, so the browser runs without a console window.
-- `Ladybird.exe` has Ladybird's icon embedded ([`set-exe-icon.ps1`](.github/scripts/set-exe-icon.ps1)), so pinned
-  taskbar items and Task Manager show it.
+- In releases older than December 2026, which do not give `Ladybird.exe` an icon yet, the package embeds the same
+  icon that newer upstream versions do ([`set-exe-icon.ps1`](.github/scripts/set-exe-icon.ps1)), so pinned taskbar
+  items and Task Manager show it. Newer versions keep upstream's icon unchanged.
 
 ## Reporting problems
 

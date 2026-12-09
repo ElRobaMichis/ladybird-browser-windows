@@ -108,10 +108,12 @@ foreach ($exe in Get-ChildItem $bin -File -Filter '*.exe') {
     Write-Host "$($exe.Name): Windows GUI subsystem"
 }
 
-#    And an icon in Ladybird.exe, for pinned taskbar items, Explorer and Task Manager: upstream has none for
-#    Windows. It is the same image the Qt UI gives its windows at run time.
+#    And an icon in Ladybird.exe, for pinned taskbar items, Explorer and Task Manager, if upstream did not give it
+#    one (releases before December 2026). These are the images that upstream packs into its own Windows icon.
+$iconset = Join-Path $SourceDir 'UI/Icons/macos/app_icon.iconset'
 & (Join-Path $PSScriptRoot 'set-exe-icon.ps1') -Exe (Join-Path $bin 'Ladybird.exe') `
-    -Png (Join-Path $SourceDir 'UI/Icons/ladybird.png')
+    -Images ('icon_16x16', 'icon_32x32', 'icon_32x32@2x', 'icon_128x128', 'icon_256x256' |
+        ForEach-Object { Join-Path $iconset "$_.png" })
 
 # 8. Refuse to publish a package that cannot start.
 #    Each entry lists the names a file has had: upstream renamed its helper processes with a ladybird- prefix

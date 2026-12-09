@@ -1,18 +1,19 @@
-# Embeds an application icon in a Windows executable.
+# Embeds an application icon in a Windows executable that has none.
 #
-# Upstream Ladybird has no icon resource for Windows: the Qt UI sets the window icon at run time, so a
-# running window shows it, but a pinned taskbar item, Explorer and Task Manager read the icon from the
-# .exe file and show a generic one. This renders the given PNG at the standard icon sizes and stores it
-# as the executable's icon resource (RT_GROUP_ICON 1), with the Windows resource update API.
+# Ladybird gives Ladybird.exe an icon of its own since December 2026 (UI/ladybird.rc.in); releases cut before
+# that have none, so a pinned taskbar item, Explorer and Task Manager show a generic one. For those, this stores
+# the given square PNG images, unchanged, as the executable's icon resource (RT_GROUP_ICON 1), with the Windows
+# resource update API. Pass the same hand-drawn images of each size that upstream packs into its icon.
+#
+# An executable that already has an icon is left alone: writing a second icon would replace the RT_ICON images
+# that its own icon refers to by number, and Windows would then stretch the wrong image to each size.
 
 param(
     [Parameter(Mandatory)] [string] $Exe,
-    [Parameter(Mandatory)] [string] $Png,
-    [int[]] $Sizes = @(16, 20, 24, 32, 40, 48, 64, 96, 128, 256)
+    [Parameter(Mandatory)] [string[]] $Images
 )
 
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Drawing
 
 Add-Type -TypeDefinition @'
 using System;
@@ -29,9 +30,11 @@ public static class ExeIconResource
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     static extern IntPtr LoadLibraryEx(string fileName, IntPtr reserved, uint flags);
     [DllImport("kernel32.dll")]
-    static extern IntPtr FindResource(IntPtr module, IntPtr name, IntPtr type);
-    [DllImport("kernel32.dll")]
     static extern bool FreeLibrary(IntPtr module);
+
+    delegate bool EnumResNameProc(IntPtr module, IntPtr type, IntPtr name, IntPtr param);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool EnumResourceNames(IntPtr module, IntPtr type, EnumResNameProc callback, IntPtr param);
 
     const int RT_ICON = 3;
     const int RT_GROUP_ICON = 14;
@@ -79,13 +82,16 @@ public static class ExeIconResource
         }
     }
 
-    public static bool Has(string exe)
+    // The number of icons (RT_GROUP_ICON resources) in the executable, whatever their names.
+    public static int Count(string exe)
     {
         IntPtr module = LoadLibraryEx(exe, IntPtr.Zero, LOAD_LIBRARY_AS_DATAFILE);
         if (module == IntPtr.Zero)
             throw Failure();
         try {
-            return FindResource(module, (IntPtr)1, (IntPtr)RT_GROUP_ICON) != IntPtr.Zero;
+            int count = 0;
+            EnumResourceNames(module, (IntPtr)RT_GROUP_ICON, (m, t, n, p) => { count++; return true; }, IntPtr.Zero);
+            return count;
         } finally {
             FreeLibrary(module);
         }
@@ -94,30 +100,27 @@ public static class ExeIconResource
 '@
 
 $Exe = (Resolve-Path $Exe).Path
-$source = [System.Drawing.Image]::FromFile((Resolve-Path $Png).Path)
-try {
-    $images = foreach ($size in $Sizes) {
-        $bitmap = New-Object System.Drawing.Bitmap $size, $size, ([System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-        $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-        $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-        $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
-        $graphics.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
-        # Clamp at the edges, so that scaling does not blend in transparent pixels from outside the image.
-        $attributes = New-Object System.Drawing.Imaging.ImageAttributes
-        $attributes.SetWrapMode([System.Drawing.Drawing2D.WrapMode]::TileFlipXY)
-        $graphics.DrawImage($source, (New-Object System.Drawing.Rectangle 0, 0, $size, $size),
-            0, 0, $source.Width, $source.Height, [System.Drawing.GraphicsUnit]::Pixel, $attributes)
-        $graphics.Dispose()
-        $stream = New-Object System.IO.MemoryStream
-        $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
-        $bitmap.Dispose()
-        , $stream.ToArray()
-    }
-} finally {
-    $source.Dispose()
+$existing = [ExeIconResource]::Count($Exe)
+if ($existing -gt 0) {
+    Write-Host "$(Split-Path -Leaf $Exe) already has an icon of its own; leaving it unchanged"
+    return
 }
 
-[ExeIconResource]::Set($Exe, [byte[][]] $images, [int[]] $Sizes)
-if (-not [ExeIconResource]::Has($Exe)) { throw "$Exe has no icon resource after embedding one" }
-Write-Host "Embedded a $($Sizes.Count)-size icon from $(Split-Path -Leaf $Png) in $(Split-Path -Leaf $Exe)"
+# The size of each image comes from its PNG header, so the images are stored exactly as drawn.
+$entries = foreach ($path in $Images) {
+    $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path $path).Path)
+    $isPng = $bytes.Length -ge 24 -and $bytes[0] -eq 0x89 -and $bytes[1] -eq 0x50 -and $bytes[2] -eq 0x4E -and $bytes[3] -eq 0x47
+    if (-not $isPng) { throw "$path is not a PNG image" }
+    $width = ([int]$bytes[16] -shl 24) -bor ([int]$bytes[17] -shl 16) -bor ([int]$bytes[18] -shl 8) -bor [int]$bytes[19]
+    $height = ([int]$bytes[20] -shl 24) -bor ([int]$bytes[21] -shl 16) -bor ([int]$bytes[22] -shl 8) -bor [int]$bytes[23]
+    if ($width -ne $height -or $width -gt 256) { throw "$path is ${width}x${height}, but an icon image is square and at most 256 pixels wide" }
+    [pscustomobject]@{ Size = $width; Bytes = $bytes }
+}
+$entries = @($entries | Sort-Object Size)
+
+# Indexed, not $entries.Bytes: PowerShell would flatten the byte arrays into one.
+$bytes = New-Object 'byte[][]' $entries.Count
+for ($i = 0; $i -lt $entries.Count; $i++) { $bytes[$i] = $entries[$i].Bytes }
+[ExeIconResource]::Set($Exe, $bytes, [int[]] @($entries.Size))
+if ([ExeIconResource]::Count($Exe) -ne 1) { throw "$Exe does not have exactly one icon after embedding it" }
+Write-Host "Embedded an icon of sizes $(($entries.Size) -join ', ') in $(Split-Path -Leaf $Exe)"
