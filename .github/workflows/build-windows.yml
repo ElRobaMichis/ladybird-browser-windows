@@ -387,13 +387,17 @@ jobs:
           cmake @cmakeArgs
           exit $LASTEXITCODE
 
-      # Only the browser and its helper processes; the test suites are not needed for the package.
+      # Only what the package contains; the test suites are not needed for it. Sources that upstream packages for
+      # Windows (2026.50.0 and newer) install WebDriver with the browser, so it has to be built too.
       - name: Build
         working-directory: C:\lb
         timeout-minutes: 300
         shell: pwsh
         run: |
-          cmake --build Build/release --target ladybird
+          $targets = @('ladybird')
+          if (Test-Path 'Meta/CMake/innosetup_remove_previous_version.iss') { $targets += 'WebDriver' }
+          Write-Host "Building: $($targets -join ', ')"
+          cmake --build Build/release --target @targets
           exit $LASTEXITCODE
 
       - name: Compiler cache stats
@@ -425,6 +429,22 @@ jobs:
           sha256sum --check cacert.pem.sha256
           grep -m1 '^## Certificate data from Mozilla as of' cacert.pem
 
+      # Upstream's CPack configuration makes the installer with Inno Setup 6, for sources that have that configuration.
+      - name: Install Inno Setup
+        id: innosetup
+        run: |
+          set -euo pipefail
+          if [[ ! -f "${LB}/Meta/CMake/innosetup_remove_previous_version.iss" ]]; then
+            echo "This source has no installer configuration; publishing the .zip only."
+            exit 0
+          fi
+          ISCC="C:/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          if [[ ! -f "${ISCC}" ]]; then
+            choco install -y --no-progress innosetup
+          fi
+          [[ -f "${ISCC}" ]] || { echo "::error::Inno Setup's compiler is not at ${ISCC}"; exit 1; }
+          echo "iscc=${ISCC}" >> "$GITHUB_OUTPUT"
+
       - name: Package
         shell: pwsh
         run: >-
@@ -434,33 +454,50 @@ jobs:
           -Version "$env:LB_VERSION" -UpstreamSha "$env:UPSTREAM_SHA"
           -CaBundle "$env:RUNNER_TEMP/cacert.pem"
           -Repository "${{ github.repository }}"
+          -InnoSetupCompiler "${{ steps.innosetup.outputs.iscc }}"
+
+      - name: List the files to publish
+        id: assets
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          FILES=("${PACKAGE}.zip")
+          [[ -f "${PACKAGE}-setup.exe" ]] && FILES+=("${PACKAGE}-setup.exe")
+          printf '%s\n' "${FILES[@]}"
+          {
+            echo "installer=$([[ -f "${PACKAGE}-setup.exe" ]] && echo true || echo false)"
+            echo "paths<<EOF"
+            printf '%s\n' "${FILES[@]/#/${RUNNER_TEMP}/}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Upload the package as an artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.PACKAGE }}
-          path: ${{ runner.temp }}/${{ env.PACKAGE }}.zip
+          path: ${{ steps.assets.outputs.paths }}
           compression-level: 0
           retention-days: 7
 
       - name: Compute checksums
         working-directory: ${{ runner.temp }}
         run: |
-          sha256sum "${PACKAGE}.zip" > SHA256SUMS.txt
+          sha256sum "${PACKAGE}.zip" $([[ -f "${PACKAGE}-setup.exe" ]] && echo "${PACKAGE}-setup.exe") > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       # Signed record of which workflow run, commit of this repository and inputs produced the package.
-      # Verify a download with: gh attestation verify <file>.zip --repo <this repository>
+      # Verify a download with: gh attestation verify <file> --repo <this repository>
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: ${{ runner.temp }}/${{ env.PACKAGE }}.zip
+          subject-path: ${{ steps.assets.outputs.paths }}
 
       # Releases of upstream versions are marked as the latest release; nightlies are pre-releases.
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
+          HAS_INSTALLER: ${{ steps.assets.outputs.installer }}
         run: |
           set -euo pipefail
           COMMIT_LINK="[\`${SHORT_SHA}\`](https://github.com/LadybirdBrowser/ladybird/commit/${UPSTREAM_SHA})"
@@ -473,6 +510,18 @@ jobs:
             HEADLINE="**Unofficial nightly Windows build of Ladybird** from upstream master, commit ${COMMIT_LINK}"
             FLAGS=(--prerelease)
           fi
+          ZIP_INSTALL="download \`${PACKAGE}.zip\`, extract it anywhere and run \`bin\Ladybird.exe\`."
+          ASSETS=("${RUNNER_TEMP}/${PACKAGE}.zip" "${RUNNER_TEMP}/SHA256SUMS.txt")
+          if [[ "${HAS_INSTALLER}" == "true" ]]; then
+            INSTALL="**Install:** run \`${PACKAGE}-setup.exe\`. It installs for your user without administrator rights (or for all users with them), adds Ladybird to the Start menu and can be uninstalled from Settings > Apps. Windows SmartScreen warns first, because the installer is not signed.
+
+          **Portable:** ${ZIP_INSTALL}"
+            ASSETS+=("${RUNNER_TEMP}/${PACKAGE}-setup.exe")
+            VERIFY_FILE="${PACKAGE}-setup.exe"
+          else
+            INSTALL="**Install:** ${ZIP_INSTALL}"
+            VERIFY_FILE="${PACKAGE}.zip"
+          fi
           cat > "${RUNNER_TEMP}/notes.md" <<EOF
           ${HEADLINE}
 
@@ -481,11 +530,11 @@ jobs:
           - Toolchain: clang-cl + MSVC, vcpkg, Qt UI (upstream's experimental native Windows port)
           - Changes to the upstream source: the Windows fixes in [\`patches/\`](https://github.com/${REPO}/tree/${GITHUB_SHA}/patches)
 
-          **Install:** download \`${PACKAGE}.zip\`, extract it anywhere and run \`bin\Ladybird.exe\`.
+          ${INSTALL}
 
           **Verify:** this build was produced by [workflow run ${GITHUB_RUN_ID}](${GITHUB_SERVER_URL}/${REPO}/actions/runs/${GITHUB_RUN_ID}).
           Check the download against \`SHA256SUMS.txt\` or its signed provenance:
-          \`gh attestation verify ${PACKAGE}.zip --repo ${REPO}\`
+          \`gh attestation verify ${VERIFY_FILE} --repo ${REPO}\`
 
           > [!WARNING]
           > This is **not an official Ladybird release** and is not made, endorsed or supported by the Ladybird Browser
@@ -493,7 +542,6 @@ jobs:
           > packages Ladybird; see [Reporting problems](${GITHUB_SERVER_URL}/${REPO}#reporting-problems) for where to
           > report what. This build does not check for updates.
           EOF
-          ASSETS=("${RUNNER_TEMP}/${PACKAGE}.zip" "${RUNNER_TEMP}/SHA256SUMS.txt")
           if gh release view "${RELEASE_TAG}" --repo "${REPO}" > /dev/null 2>&1; then
             # A forced rebuild replaces the files and notes of the existing release.
             gh release upload "${RELEASE_TAG}" --repo "${REPO}" --clobber "${ASSETS[@]}"

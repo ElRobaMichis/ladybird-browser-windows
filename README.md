@@ -21,22 +21,26 @@ setting up a build environment.
 | **Alpha** (recommended) | Official Ladybird release tags | [Latest release](../../releases/latest) |
 | **Nightly** | Latest upstream `master` | [Pre-releases](../../releases) |
 
-1. Download the `.zip` file from a release.
-2. Extract it anywhere.
-3. Run `bin\Ladybird.exe`.
+**Installer** (releases from 2026.50.0 on): download `…-setup.exe` from a release and run it. It installs Ladybird
+for your user without administrator rights, or for all users with them, adds it to the Start menu, and can be
+uninstalled from Settings > Apps. The installer is not signed, so Windows SmartScreen warns before it runs.
 
-No installation is needed. The builds do not update themselves; download a newer release to update.
+**Portable:** download the `.zip` file from a release, extract it anywhere and run `bin\Ladybird.exe`. No
+installation is needed.
+
+The builds do not update themselves; download a newer release to update. Running a newer installer replaces the
+installed version.
 
 ## Verifying a download
 
 Every release links to the workflow run that built it, and ships with:
 
-- `SHA256SUMS.txt`, the checksum of the package.
+- `SHA256SUMS.txt`, the checksums of the packages.
 - A signed [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations),
   which proves the file was produced by this repository's workflow on GitHub's servers:
 
   ```
-  gh attestation verify <file>.zip --repo ElRobaMichis/ladybird-browser-windows
+  gh attestation verify <file> --repo ElRobaMichis/ladybird-browser-windows
   ```
 
 ## How the builds are made
@@ -52,23 +56,27 @@ Everything happens in public, in [`.github/workflows/build-windows.yml`](.github
 3. It builds it with the same toolchain as Ladybird's own Windows CI: clang-cl, the MSVC libraries, vcpkg for the
    third-party libraries, and the Qt user interface.
 4. [`package-windows.ps1`](.github/scripts/package-windows.ps1) packages the browser with the libraries, Qt plugins
-   and runtime it needs, plus all license files.
-5. The package is published as a GitHub release with its checksum and attestation.
+   and runtime it needs, plus all license files. For sources from 2026.50.0 on, that is what upstream's own
+   `cmake --install` installs, and the installer is made with upstream's CPack and Inno Setup configuration. Older
+   sources cannot run from what they install, so for them the script packages the build tree instead.
+5. The packages are published as a GitHub release with their checksums and attestations.
 
 The workflow runs every day. It builds a new upstream release as soon as one is published, and a nightly otherwise.
 
 The only build options that differ from a default Ladybird build are a portable CPU baseline and a disabled update
 check. The update check would point to official releases, which have no Windows version.
 
-The package also differs from a plain build in three ways:
+The package also differs from what upstream installs:
 
 - It includes Mozilla's list of trusted root certificates (`bin\cacert.pem`, from
   [curl.se](https://curl.se/docs/caextract.html)). Ladybird trusts it in addition to the Windows certificate store,
   which often lacks root certificates that Windows only installs on first use.
-- Its programs are marked as Windows GUI applications, so the browser runs without a console window.
-- In releases older than December 2026, which do not give `Ladybird.exe` an icon yet, the package embeds the same
-  icon that newer upstream versions do ([`set-exe-icon.ps1`](.github/scripts/set-exe-icon.ps1)), so pinned taskbar
-  items and Task Manager show it. Newer versions keep upstream's icon unchanged.
+- It includes the licenses of every bundled library in `licenses\`, and a `README.txt` that says it is unofficial.
+- The installer registers itself as "Ladybird (unofficial build)", with an id of its own, so that it is never
+  taken for an official Ladybird installer.
+- For releases older than 2026.50.0, which upstream did not prepare for Windows yet, the package also marks its
+  programs as Windows GUI applications, so that no console windows open, and embeds the icon that newer upstream
+  versions have ([`set-exe-icon.ps1`](.github/scripts/set-exe-icon.ps1)).
 
 ## Reporting problems
 
