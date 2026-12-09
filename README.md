@@ -78,6 +78,14 @@ The package also differs from what upstream installs:
   programs as Windows GUI applications, so that no console windows open, and embeds the icon that newer upstream
   versions have ([`set-exe-icon.ps1`](.github/scripts/set-exe-icon.ps1)).
 
+## Known issues
+
+- **The taskbar icon looks soft at 100% display scaling.** Ladybird builds the icon of `Ladybird.exe` from its
+  macOS icon set, which has no 24×24 image. That is the size Windows uses for the taskbar at 100% scaling, so
+  Windows shrinks the 32×32 image instead. These packages keep Ladybird's icon exactly as upstream builds it, so
+  this needs to be improved in Ladybird itself. Earlier builds had a much blurrier icon because of a packaging bug
+  in this repository; that is fixed since the current 2026.50.0 release.
+
 ## Reporting problems
 
 This repository only builds and packages Ladybird. It does not develop the browser, so it does not fix bugs in it or
