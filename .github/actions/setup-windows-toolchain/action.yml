@@ -46,17 +46,22 @@ runs:
         cargo --version
         rustc --version
 
+    # Extracted with PowerShell's Expand-Archive: runner images from December 2026 on no longer ship unzip.
     - name: Install wasm-tools
-      shell: bash
+      shell: pwsh
       run: |
-        NAME="wasm-tools-${WASM_TOOLS_VERSION}-x86_64-windows"
-        URL="https://github.com/bytecodealliance/wasm-tools/releases/download/v${WASM_TOOLS_VERSION}/${NAME}.zip"
-        DEST="${RUNNER_TEMP}/wasm-tools"
-        for attempt in 1 2 3 4; do
-          curl --fail --location --output "${RUNNER_TEMP}/${NAME}.zip" "${URL}" && break
-          [ "${attempt}" -eq 4 ] && { echo "wasm-tools download failed" >&2; exit 1; }
-          sleep $((attempt * 10))
-        done
-        unzip -q "${RUNNER_TEMP}/${NAME}.zip" -d "${RUNNER_TEMP}"
-        mv "${RUNNER_TEMP}/${NAME}" "${DEST}"
-        echo "$(cygpath -w "${DEST}")" >> "$GITHUB_PATH"
+        $ErrorActionPreference = 'Stop'
+        $name = "wasm-tools-$env:WASM_TOOLS_VERSION-x86_64-windows"
+        $url = "https://github.com/bytecodealliance/wasm-tools/releases/download/v$env:WASM_TOOLS_VERSION/$name.zip"
+        $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
+        $dest = Join-Path $env:RUNNER_TEMP 'wasm-tools'
+        for ($attempt = 1; ; $attempt++) {
+            curl.exe --fail --location --output $zip $url
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($attempt -eq 4) { throw 'wasm-tools download failed' }
+            Start-Sleep -Seconds ($attempt * 10)
+        }
+        Expand-Archive -Path $zip -DestinationPath $env:RUNNER_TEMP -Force
+        Move-Item (Join-Path $env:RUNNER_TEMP $name) $dest
+        if (-not (Test-Path (Join-Path $dest 'wasm-tools.exe'))) { throw "wasm-tools.exe is missing from $name.zip" }
+        Add-Content -Path $env:GITHUB_PATH -Value $dest
