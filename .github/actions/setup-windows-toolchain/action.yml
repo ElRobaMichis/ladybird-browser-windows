@@ -42,6 +42,19 @@ runs:
       shell: bash
       working-directory: ${{ inputs.source_dir }}
       run: |
+        if rustup toolchain install && cargo --version && rustc --version; then
+          exit 0
+        fi
+
+        # As in upstream's CI: a runner image can come with a partly installed copy of the pinned toolchain, with
+        # files rustup doesn't know about ("detected conflict"), which rustup can't repair. Reinstall it from scratch.
+        CHANNEL=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml | tr -d '\r')
+        if [ -z "${CHANNEL}" ]; then
+          echo "::error::Could not determine the pinned Rust channel"
+          exit 1
+        fi
+        echo "Reinstalling Rust toolchain ${CHANNEL} from scratch"
+        rustup toolchain uninstall "${CHANNEL}" || rm -rf "$(rustup show home)/toolchains/${CHANNEL}"-*
         rustup toolchain install
         cargo --version
         rustc --version
