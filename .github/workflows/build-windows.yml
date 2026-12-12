@@ -553,3 +553,20 @@ jobs:
               --notes-file "${RUNNER_TEMP}/notes.md" \
               "${ASSETS[@]}"
           fi
+
+      # Only the newest nightly is kept: a new one replaces the previous ones, which would otherwise pile up between
+      # the alpha releases (GitHub lists releases by the date of this repository's commit, not by publication).
+      - name: Delete older nightlies
+        if: env.KIND == 'nightly'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release list --repo "${REPO}" --limit 200 --json tagName --jq '.[].tagName' \
+            | grep -E '^nightly-[0-9]{8}-[0-9a-f]+$' \
+            | { grep -vxF "${RELEASE_TAG}" || true; } \
+            | while read -r tag; do
+                echo "Deleting ${tag}"
+                gh release delete "${tag}" --repo "${REPO}" --yes --cleanup-tag
+              done

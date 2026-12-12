@@ -19,7 +19,7 @@ setting up a build environment.
 | Channel | Source | Where |
 |---|---|---|
 | **Alpha** (recommended) | Official Ladybird release tags | [Latest release](../../releases/latest) |
-| **Nightly** | Latest upstream `master` | [Pre-releases](../../releases) |
+| **Nightly** | Latest upstream `master` | [Pre-releases](../../releases) (only the newest one is kept) |
 
 **Installer** (releases from 2026.50.0 on): download `…-setup.exe` from a release and run it. It installs Ladybird
 for your user without administrator rights, or for all users with them, adds it to the Start menu, and can be
