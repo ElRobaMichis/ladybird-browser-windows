@@ -6,8 +6,8 @@
 Unofficial, automated Windows x64 builds of the [Ladybird](https://ladybird.org) web browser, compiled from the
 upstream source code with GitHub Actions.
 
-The official Ladybird alpha is available for macOS and Linux only. Ladybird's source code already contains an
-experimental native Windows port, and this repository builds it, so you can try Ladybird on Windows 10 and 11 without
+The official Ladybird alpha is available for macOS and Linux only. Ladybird's source code already contains a
+native Windows port, and this repository builds it, so you can try Ladybird on Windows 10 and 11 without
 setting up a build environment.
 
 > [!WARNING]
@@ -21,9 +21,10 @@ setting up a build environment.
 | **Alpha** (recommended) | Official Ladybird release tags | [Latest release](../../releases/latest) |
 | **Nightly** | Latest upstream `master` | [Pre-releases](../../releases) |
 
-**Installer** (releases from 2026.50.0 on): download `…-setup.exe` from a release and run it. It installs Ladybird
+**Installer:** download `…-setup.exe` from a release and run it. It installs Ladybird
 for your user without administrator rights, or for all users with them, adds it to the Start menu, and can be
-uninstalled from Settings > Apps. The installer is not signed, so Windows SmartScreen warns before it runs.
+uninstalled from Settings > Apps. The installer is not signed, so Windows SmartScreen warns before it runs. Releases
+before 2026.50.0, and those from 2026.51.0 to 2026.51.2, only have the portable version.
 
 **Portable:** download the `.zip` file from a release, extract it anywhere and run `bin\Ladybird.exe`. No
 installation is needed.
@@ -55,11 +56,13 @@ Everything happens in public, in [`.github/workflows/build-windows.yml`](.github
    source code.
 3. It builds it with the same toolchain as Ladybird's own Windows CI: clang-cl, the MSVC libraries, vcpkg for the
    third-party libraries, and the Qt user interface.
-4. [`package-windows.ps1`](.github/scripts/package-windows.ps1) packages the browser with the libraries, Qt plugins
-   and runtime it needs, plus all license files. For sources from 2026.50.0 on, that is what upstream's own
-   `cmake --install` installs, and the installer is made with upstream's CPack and Inno Setup configuration. Older
-   sources cannot run from what they install, so for them the script packages the build tree instead.
-5. The packages are published as a GitHub release with their checksums and attestations.
+4. [`package-windows.ps1`](.github/scripts/package-windows.ps1) packages what upstream's own `cmake --install`
+   installs: the browser with the libraries, Qt plugins and runtime it needs. It adds all license files. The
+   installer is made from the same files with Inno Setup and [`ladybird.iss`](.github/installer/ladybird.iss), which
+   is based on the one that Ladybird's build had until December 2026.
+5. [`test-package.ps1`](.github/scripts/test-package.ps1) starts the packaged browser and loads a page with it, then
+   installs it, does the same with the installed copy, and uninstalls it. Nothing is published if that fails.
+6. The packages are published as a GitHub release with their checksums and attestations.
 
 The workflow runs every day. It builds a new upstream release as soon as one is published, and a nightly otherwise.
 
@@ -74,9 +77,6 @@ The package also differs from what upstream installs:
 - It includes the licenses of every bundled library in `licenses\`, and a `README.txt` that says it is unofficial.
 - The installer registers itself as "Ladybird (unofficial build)", with an id of its own, so that it is never
   taken for an official Ladybird installer.
-- For releases older than 2026.50.0, which upstream did not prepare for Windows yet, the package also marks its
-  programs as Windows GUI applications, so that no console windows open, and embeds the icon that newer upstream
-  versions have ([`set-exe-icon.ps1`](.github/scripts/set-exe-icon.ps1)).
 
 ## Known issues
 
