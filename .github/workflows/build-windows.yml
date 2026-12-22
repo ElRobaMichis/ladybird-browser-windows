@@ -444,9 +444,12 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install -y --no-progress innosetup --version=6.7.1 }
           if (-not (Test-Path $iscc)) { throw "Inno Setup's compiler is not at $iscc" }
           $version = $env:LB_VERSION ? $env:LB_VERSION : "nightly $env:BUILD_DATE ($env:SHORT_SHA)"
+          # Upstream's build makes the icon. Without it, the setup program only has Inno Setup's own icon.
+          $icon = Get-ChildItem C:/lb/Build/release/UI -Recurse -File -Filter ladybird.ico | Select-Object -First 1
+          if (-not $icon) { Write-Host '::warning::The build made no ladybird.ico; the installer has the default icon' }
           ./.github/scripts/build-installer.ps1 -PackageDir "$env:RUNNER_TEMP/$env:PACKAGE" -OutDir $env:RUNNER_TEMP `
             -Name $env:PACKAGE -Version $version -Repository "${{ github.repository }}" -InnoSetupCompiler $iscc `
-            -Icon C:/lb/Build/release/UI/ladybird.ico
+            -Icon "$($icon.FullName)"
 
       # Nothing is published unless the browser starts and loads pages, both from the folder and once installed.
       - name: Test the package and the installer
