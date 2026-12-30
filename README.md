@@ -1,25 +1,29 @@
-# Ladybird Browser for Windows (unofficial builds)
+# Ladybird Browser for Windows (unofficial nightly builds)
 
 [![Windows Build](https://github.com/ElRobaMichis/ladybird-browser-windows/actions/workflows/build-windows.yml/badge.svg)](https://github.com/ElRobaMichis/ladybird-browser-windows/actions/workflows/build-windows.yml)
-[![Latest release](https://img.shields.io/github/v/release/ElRobaMichis/ladybird-browser-windows?label=download)](https://github.com/ElRobaMichis/ladybird-browser-windows/releases/latest)
 
-Unofficial, automated Windows x64 builds of the [Ladybird](https://ladybird.org) web browser, compiled from the
-upstream source code with GitHub Actions.
+> [!IMPORTANT]
+> **Ladybird is now officially available for Windows.** Since version 2026.53.0 you can get it from
+> **[ladybird.org/download](https://ladybird.org/download/)**, and it updates itself. Use that version unless you want
+> to try the latest changes before they are released. If you installed a build from this repository, see
+> [Moving to the official version](#moving-to-the-official-version).
 
-The official Ladybird alpha is available for macOS and Linux only. Ladybird's source code already contains a
-native Windows port, and this repository builds it, so you can try Ladybird on Windows 10 and 11 without
-setting up a build environment.
+Unofficial, automated Windows x64 builds of the [Ladybird](https://ladybird.org) web browser, compiled every day from
+the latest upstream source code with GitHub Actions.
+
+This repository started before there was an official version for Windows, and built Ladybird's alpha releases too.
+2026.52.1 was the last one; the earlier releases stay available.
 
 > [!WARNING]
 > **These are not official Ladybird releases.** They are not made, endorsed or supported by the Ladybird Browser
-> Initiative. Ladybird does not support Windows yet, so expect crashes and missing features.
+> Initiative. Nightly builds have not been tested like a release, so expect crashes and missing features.
 
 ## Download
 
 | Channel | Source | Where |
 |---|---|---|
-| **Alpha** (recommended) | Official Ladybird release tags | [Latest release](../../releases/latest) |
-| **Nightly** | Latest upstream `master` | [Pre-releases](../../releases) |
+| **Alpha** (recommended) | Official Ladybird releases | [ladybird.org/download](https://ladybird.org/download/) |
+| **Nightly** (unofficial) | Latest upstream `master` | [Pre-releases of this repository](../../releases) |
 
 **Installer:** download `…-setup.exe` from a release and run it. It installs Ladybird
 for your user without administrator rights, or for all users with them, adds it to the Start menu, and can be
@@ -31,6 +35,14 @@ installation is needed.
 
 The builds do not update themselves; download a newer release to update. Running a newer installer replaces the
 installed version.
+
+### Moving to the official version
+
+1. Uninstall "Ladybird (unofficial build)" from Settings > Apps.
+2. Install the official version from [ladybird.org/download](https://ladybird.org/download/).
+
+Do it in that order. Both register with Windows as a browser under the same name, so uninstalling the unofficial build
+afterwards can remove the registration of the official one. If that happened, run the official installer again.
 
 ## Verifying a download
 
@@ -48,8 +60,8 @@ Every release links to the workflow run that built it, and ships with:
 
 Everything happens in public, in [`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml):
 
-1. The workflow checks [LadybirdBrowser/ladybird](https://github.com/LadybirdBrowser/ladybird) for a new release,
-   or for new commits on `master`.
+1. The workflow checks [LadybirdBrowser/ladybird](https://github.com/LadybirdBrowser/ladybird) for new commits on
+   `master`.
 2. It checks out that exact upstream commit and applies the small Windows fixes in [`patches/`](patches). Each patch
    describes what it changes and why. A fix that upstream releases and `master` need in different forms has a
    directory with one patch per form, and the build uses the one that applies. There are no other changes to the
@@ -64,10 +76,10 @@ Everything happens in public, in [`.github/workflows/build-windows.yml`](.github
    installs it, does the same with the installed copy, and uninstalls it. Nothing is published if that fails.
 6. The packages are published as a GitHub release with their checksums and attestations.
 
-The workflow runs every day. It builds a new upstream release as soon as one is published, and a nightly otherwise.
+The workflow runs every day.
 
 The only build options that differ from a default Ladybird build are a portable CPU baseline and a disabled update
-check. The update check would point to official releases, which have no Windows version.
+check. The update check would offer official releases, which are older than a nightly and install separately.
 
 The package also differs from what upstream installs:
 
@@ -84,7 +96,7 @@ The package also differs from what upstream installs:
   macOS icon set, which has no 24×24 image. That is the size Windows uses for the taskbar at 100% scaling, so
   Windows shrinks the 32×32 image instead. These packages keep Ladybird's icon exactly as upstream builds it, so
   this needs to be improved in Ladybird itself. Earlier builds had a much blurrier icon because of a packaging bug
-  in this repository; that is fixed since the current 2026.50.0 release.
+  in this repository, fixed in 2026.50.0.
 
 ## Reporting problems
 

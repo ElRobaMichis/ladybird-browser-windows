@@ -1,12 +1,12 @@
 name: Windows Build
 
-# Unofficial builds of Ladybird for Windows x86_64 (clang-cl + MSVC + vcpkg). Two kinds:
-#   - release: an upstream release tag (e.g. the 2026.47.7 alpha), published as "<version>-windows"
-#   - nightly: the latest upstream master, published as a pre-release "nightly-<date>-<sha>"
-# The scheduled run builds a new upstream release first if there is one, and a nightly otherwise.
+# Unofficial nightly builds of Ladybird for Windows x86_64 (clang-cl + MSVC + vcpkg): the latest upstream master,
+# published as a pre-release "nightly-<date>-<sha>".
 #
-# Ladybird has no official Windows release yet. This workflow mirrors the setup of the
-# upstream Windows CI job (.github/actions/setup and .github/actions/build in LadybirdBrowser/ladybird)
+# Ladybird publishes its releases for Windows itself since 2026.53.0, so the schedule does not build those anymore. A
+# release can still be built by hand, with the version input; it is published as "<version>-windows".
+#
+# This workflow mirrors the setup of the upstream Windows CI job (.github/actions/setup and .github/actions/build in LadybirdBrowser/ladybird)
 # and packages what upstream installs as an installer and a portable .zip.
 #
 # GitHub-hosted runners have 4 vCPUs and a 6 hour limit per job, so the work is split in two jobs
@@ -87,7 +87,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
           INPUT_VERSION: ${{ inputs.version || '' }}
           INPUT_REF: ${{ inputs.ref || 'master' }}
           FORCE: ${{ inputs.force || false }}
@@ -102,14 +101,6 @@ jobs:
           if [[ -n "${INPUT_VERSION}" ]]; then
             KIND=release
             VERSION="${INPUT_VERSION}"
-          elif [[ "${EVENT}" == "schedule" ]]; then
-            # A new upstream release without a Windows build takes priority over the nightly.
-            LATEST=$(gh api "repos/${UPSTREAM}/releases/latest" --jq '.tag_name' 2> /dev/null || true)
-            if [[ -n "${LATEST}" ]] && ! has_release "${LATEST}-windows"; then
-              echo "Upstream release ${LATEST} has no Windows build yet."
-              KIND=release
-              VERSION="${LATEST}"
-            fi
           fi
 
           if [[ "${KIND}" == "release" ]]; then
@@ -368,7 +359,7 @@ jobs:
       - name: Prefer the standalone LLVM over the one bundled with Visual Studio
         run: echo "C:\Program Files\LLVM\bin" >> "$GITHUB_PATH"
 
-      # The update check is off: it would point Windows users to official releases that have no Windows build.
+      # The update check is off: it would offer official releases, which are older than a nightly and install separately.
       - name: Configure
         working-directory: C:\lb
         timeout-minutes: 120
@@ -496,7 +487,7 @@ jobs:
           if [[ "${KIND}" == "release" ]]; then
             TITLE="Ladybird ${LB_VERSION} alpha for Windows (unofficial)"
             HEADLINE="**Unofficial Windows build of the Ladybird ${LB_VERSION} alpha** ([upstream release](https://github.com/LadybirdBrowser/ladybird/releases/tag/${LB_VERSION}), commit ${COMMIT_LINK})"
-            FLAGS=(--latest)
+            FLAGS=(--latest=false)
           else
             TITLE="Nightly ${BUILD_DATE} (${SHORT_SHA})"
             HEADLINE="**Unofficial nightly Windows build of Ladybird** from upstream master, commit ${COMMIT_LINK}"
@@ -505,6 +496,9 @@ jobs:
           ASSETS=("${RUNNER_TEMP}/${PACKAGE}-setup.exe" "${RUNNER_TEMP}/${PACKAGE}.zip" "${RUNNER_TEMP}/SHA256SUMS.txt")
           cat > "${RUNNER_TEMP}/notes.md" <<EOF
           ${HEADLINE}
+
+          > [!TIP]
+          > Ladybird has an official version for Windows, which updates itself: **https://ladybird.org/download/**. Use that one unless you want to try the latest changes before they are released.
 
           - Built by: https://github.com/${REPO} on ${BUILD_DATE}
           - Platform: Windows 10/11 x86_64
@@ -521,7 +515,7 @@ jobs:
 
           > [!WARNING]
           > This is **not an official Ladybird release** and is not made, endorsed or supported by the Ladybird Browser
-          > Initiative. Ladybird does not support Windows yet: expect crashes and missing features. This repository only
+          > Initiative. It has not been tested like a release: expect crashes and missing features. This repository only
           > packages Ladybird; see [Reporting problems](${GITHUB_SERVER_URL}/${REPO}#reporting-problems) for where to
           > report what. This build does not check for updates.
           EOF
